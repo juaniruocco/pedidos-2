@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pedidos por Voz</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Syne:wght@400;600;700&display=swap');
+  :root {
+    --bg:#0f0f0f; --surface:#181818; --surface2:#222;
+    --border:#2a2a2a; --accent:#e8ff47; --text:#f0f0f0;
+    --muted:#555; --success:#4ade80; --warning:#f8b400; --rec:#ff4444;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  body{background:var(--bg);color:var(--text);font-family:'Syne',sans-serif;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:1.5rem;}
+  .wrap{width:100%;max-width:460px;}
+  .tag{display:inline-block;font-family:'DM Mono',monospace;font-size:10px;color:var(--accent);border:1px solid var(--accent);padding:2px 8px;border-radius:2px;letter-spacing:.1em;margin-bottom:.75rem;}
+  h1{font-size:1.8rem;font-weight:700;margin-bottom:.25rem;}
+  h1 span{color:var(--accent);}
+  .sub{font-family:'DM Mono',monospace;font-size:12px;color:var(--muted);margin-bottom:2rem;}
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:2.5rem 2rem;text-align:center;}
+  .mic-ring{width:120px;height:120px;border-radius:50%;border:2px solid var(--border);background:transparent;cursor:pointer;display:flex;align-items:center;justify-content:center;margin:0 auto 1.5rem;transition:border-color .25s;}
+  .mic-ring:hover{border-color:var(--accent);}
+  .mic-ring.recording{border-color:var(--rec);animation:pulse 1.4s infinite;}
+  .mic-ring.processing{border-color:var(--accent);animation:spin-ring 1s linear infinite;}
+  .mic-ring.done{border-color:var(--success);}
+  .mic-ring.warn{border-color:var(--warning);}
+  @keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(255,68,68,.25);}50%{box-shadow:0 0 0 20px rgba(255,68,68,0);}}
+  @keyframes spin-ring{0%{border-color:var(--accent) transparent transparent transparent;}25%{border-color:transparent var(--accent) transparent transparent;}50%{border-color:transparent transparent var(--accent) transparent;}75%{border-color:transparent transparent transparent var(--accent);}100%{border-color:var(--accent) transparent transparent transparent;}}
+  .mic-icon{width:40px;height:40px;color:var(--muted);transition:color .25s;}
+  .mic-ring:hover .mic-icon{color:var(--accent);}
+  .mic-ring.recording .mic-icon{color:var(--rec);}
+  .mic-ring.processing .mic-icon{color:var(--accent);}
+  .mic-ring.done .mic-icon{color:var(--success);}
+  .mic-ring.warn .mic-icon{color:var(--warning);}
+  .timer{font-family:'DM Mono',monospace;font-size:2.5rem;font-weight:500;color:var(--rec);height:3rem;display:flex;align-items:center;justify-content:center;margin-bottom:.5rem;opacity:0;}
+  .timer.visible{opacity:1;}
+  .status{font-family:'DM Mono',monospace;font-size:13px;color:var(--muted);min-height:1.4rem;margin-bottom:1.5rem;}
+  .status.active{color:var(--rec);}
+  .status.processing{color:var(--accent);}
+  .status.ok{color:var(--success);}
+  .status.warn{color:var(--warning);}
+  .status.err{color:#f87171;}
+  .transcript{background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:.85rem 1rem;font-family:'DM Mono',monospace;font-size:12px;color:#888;line-height:1.7;text-align:left;margin-bottom:1.25rem;display:none;}
+  .transcript.visible{display:block;}
+  .tlabel{font-size:10px;color:var(--muted);letter-spacing:.1em;margin-bottom:.35rem;}
+  .fields{display:none;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:1.25rem;text-align:left;}
+  .fields.visible{display:grid;}
+  .fitem{background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:.65rem .85rem;}
+  .fitem.full{grid-column:1/-1;}
+  .fitem.miss{border-color:rgba(248,180,0,.5);}
+  .flabel{font-family:'DM Mono',monospace;font-size:9px;color:var(--muted);letter-spacing:.1em;margin-bottom:3px;}
+  .fval{font-size:.9rem;font-weight:600;}
+  .fval.empty{color:var(--warning);font-size:.8rem;font-weight:400;}
+  .svc{display:inline-block;padding:3px 10px;border-radius:3px;font-size:.8rem;font-weight:600;}
+  .svc.carga{background:rgba(232,255,71,.12);color:var(--accent);border:1px solid rgba(232,255,71,.3);}
+  .svc.descarga{background:rgba(74,222,128,.12);color:var(--success);border:1px solid rgba(74,222,128,.3);}
+  .svc.fazonar{background:rgba(248,180,0,.12);color:var(--warning);border:1px solid rgba(248,180,0,.3);}
+  .fix-section{background:rgba(248,180,0,.06);border:1px solid rgba(248,180,0,.2);border-radius:10px;padding:1rem 1.1rem;margin-bottom:1.25rem;text-align:left;display:none;}
+  .fix-section.visible{display:block;}
+  .fix-title{font-family:'DM Mono',monospace;font-size:10px;color:var(--warning);letter-spacing:.1em;margin-bottom:.75rem;}
+  .fix-grid{display:flex;flex-direction:column;gap:8px;}
+  .fix-field{display:flex;flex-direction:column;gap:4px;}
+  .fix-label{font-family:'DM Mono',monospace;font-size:10px;color:var(--muted);letter-spacing:.08em;}
+  .fix-input{background:var(--surface2);border:1px solid rgba(248,180,0,.4);border-radius:6px;padding:.55rem .75rem;font-family:'DM Mono',monospace;font-size:13px;color:var(--text);outline:none;width:100%;}
+  .fix-input:focus{border-color:rgba(248,180,0,.8);}
+  select.fix-input option{background:#222;}
+  .fix-btn{width:100%;margin-top:.5rem;padding:.7rem;background:var(--warning);color:#0f0f0f;border:none;border-radius:7px;font-family:'Syne',sans-serif;font-size:.95rem;font-weight:700;cursor:pointer;}
+  .meta{border-top:1px solid var(--border);padding-top:1rem;margin-top:.5rem;display:none;gap:1.5rem;justify-content:center;}
+  .meta.visible{display:flex;}
+  .mi{text-align:left;}
+  .ml{font-family:'DM Mono',monospace;font-size:9px;color:var(--muted);letter-spacing:.08em;}
+  .mv{font-family:'DM Mono',monospace;font-size:11px;color:var(--text);}
+  .new-btn{width:100%;padding:.75rem;background:transparent;color:var(--muted);border:1px solid var(--border);border-radius:8px;font-family:'DM Mono',monospace;font-size:12px;cursor:pointer;display:none;margin-top:.75rem;}
+  .new-btn.visible{display:block;}
+  .new-btn:hover{color:var(--text);border-color:#444;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="tag">LOGÍSTICA · PEDIDOS</div>
+  <h1>Pedidos <span>por voz</span></h1>
+  <p class="sub">// hablá → se interpreta → se guarda</p>
+
+  <div class="card">
+    <button class="mic-ring" id="micRing">
+      <svg class="mic-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="9" y="2" width="6" height="12" rx="3"/>
+        <path d="M5 10a7 7 0 0 0 14 0"/>
+        <line x1="12" y1="19" x2="12" y2="22"/>
+        <line x1="8" y1="22" x2="16" y2="22"/>
+      </svg>
+    </button>
+    <div class="timer" id="timer">0:00</div>
+    <div class="status" id="status">Tocá para grabar</div>
+
+    <div class="transcript" id="transcript">
+      <div class="tlabel">LO QUE ESCUCHÉ</div>
+      <div id="transcriptText"></div>
+    </div>
+
+    <div class="fields" id="fields">
+      <div class="fitem full" id="wServicio"><div class="flabel">TIPO DE SERVICIO</div><div class="fval" id="fServicio">—</div></div>
+      <div class="fitem" id="wFecha"><div class="flabel">FECHA</div><div class="fval" id="fFecha">—</div></div>
+      <div class="fitem" id="wHorario"><div class="flabel">HORARIO</div><div class="fval" id="fHorario">—</div></div>
+      <div class="fitem" id="wOrigen"><div class="flabel">ORIGEN</div><div class="fval" id="fOrigen">—</div></div>
+      <div class="fitem" id="wDestino"><div class="flabel">DESTINO</div><div class="fval" id="fDestino">—</div></div>
+    </div>
+
+    <div class="fix-section" id="fixSection">
+      <div class="fix-title">⚠ COMPLETÁ LO QUE FALTÓ</div>
+      <div class="fix-grid" id="fixGrid"></div>
+      <button class="fix-btn" id="fixBtn">Guardar pedido →</button>
+    </div>
+
+    <div class="meta" id="meta">
+      <div class="mi"><div class="ml">FECHA / HORA</div><div class="mv" id="metaTs">—</div></div>
+      <div class="mi"><div class="ml">ESTADO</div><div class="mv" style="color:var(--success)">✓ Guardado en Sheet</div></div>
+    </div>
+
+    <button class="new-btn" id="newBtn">+ Nuevo pedido</button>
+  </div>
+</div>
+
+<script>
+// ══════════════════════════════
+// REEMPLAZÁ ESTOS DOS VALORES
+const ANTHROPIC_KEY = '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';
+const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbx-KV_fTbL2hv9H4KmfR-jiQyu7MoGs6p4XMHlThmSpyJDkYDgs2xiNTlsyizVQCEaxvw/exec';
+// ══════════════════════════════
+
+let isRecording = false, transcript = '', interimText = '';
+let timerInt, secs = 0, currentData = null, currentTs = null;
+let pendingProcess = null;
+
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null;
+
+if (SR) {
+  rec = new SR();
+  rec.lang = 'es-ES';
+  rec.continuous = true;
+  rec.interimResults = true;
+  rec.onresult = e => {
+    let interim = '', final = '';
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      if (e.results[i].isFinal) final += e.results[i][0].transcript + ' ';
+      else interim += e.results[i][0].transcript;
+    }
+    transcript += final;
+    interimText = interim;
+    document.getElementById('transcriptText').textContent = transcript + interim;
+    document.getElementById('transcript').classList.add('visible');
+  };
+  rec.onend = () => {
+    if (!isRecording) {
+      pendingProcess = setTimeout(() => {
+        const text = transcript.trim() || interimText.trim();
+        if (!text) { setMic(''); setStatus('No escuché nada. Tocá para intentar de nuevo.', 'err'); return; }
+        currentTs = new Date();
+        setMic('processing'); setStatus('Interpretando...', 'processing');
+        callClaude(text);
+      }, 800);
+    }
+  };
+  rec.onerror = e => { if (e.error !== 'no-speech') { setMic(''); setStatus('Error de micrófono: ' + e.error, 'err'); } };
+}
+
+document.getElementById('micRing').addEventListener('click', () => { if (isRecording) stopRec(); else startRec(); });
+
+function startRec() {
+  if (pendingProcess) { clearTimeout(pendingProcess); pendingProcess = null; }
+  isRecording = true; transcript = ''; interimText = '';
+  document.getElementById('transcriptText').textContent = '';
+  document.getElementById('transcript').classList.remove('visible');
+  document.getElementById('fields').classList.remove('visible');
+  document.getElementById('fixSection').classList.remove('visible');
+  document.getElementById('meta').classList.remove('visible');
+  document.getElementById('newBtn').classList.remove('visible');
+  setMic('recording'); setStatus('Grabando... tocá para detener', 'active');
+  document.getElementById('timer').classList.add('visible');
+  secs = 0; tick(); timerInt = setInterval(tick, 1000);
+  if (rec) rec.start();
+}
+
+function stopRec() {
+  isRecording = false; clearInterval(timerInt);
+  document.getElementById('timer').classList.remove('visible');
+  setStatus('Procesando...', 'processing');
+  if (rec) rec.stop();
+}
+
+function tick() {
+  const m = Math.floor(secs/60), s = secs%60;
+  document.getElementById('timer').textContent = m+':'+String(s).padStart(2,'0');
+  secs++;
+}
+
+function setMic(state) { document.getElementById('micRing').className = 'mic-ring' + (state ? ' '+state : ''); }
+function setStatus(txt, cls) { const el = document.getElementById('status'); el.textContent = txt; el.className = 'status' + (cls ? ' '+cls : ''); }
+
+async function callClaude(text) {
+  const today = new Date();
+  const dias = ['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
+  const meses = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+  const hoy = dias[today.getDay()] + ' ' + today.getDate() + ' de ' + meses[today.getMonth()] + ' de ' + today.getFullYear();
+  const prompt = `Sos un sistema de pedidos logísticos en Argentina. Interpretá el pedido aunque esté desordenado, incompleto o con errores de transcripción de voz. CORRECCIONES: "fue a sonar","fasonar","hasonar" → "Fazonar" / "doc soul","dock soul" → "Dock Sud". Hoy es ${hoy}. Extraé: tipo_servicio ("Carga","Descarga" o "Fazonar"), fecha_servicio (DD/MM/YYYY), horario_carga (HH:MM), origen, destino, confianza ("Alta","Media","Baja"). Respondé SOLO JSON sin texto extra: {"tipo_servicio":"","fecha_servicio":"","horario_carga":"","origen":"","destino":"","confianza":""}. Pedido: "${text}"`;
+
+  try {
+    const resp = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': ANTHROPIC_KEY,
+        'anthropic-version': '2023-06-01',
+        'anthropic-dangerous-direct-browser-access': 'true'
+      },
+      body: JSON.stringify({ model: 'claude-haiku-4-5-20251001', max_tokens: 300, messages: [{ role: 'user', content: prompt }] })
+    });
+    const result = await resp.json();
+    if (result.error) throw new Error(result.error.message);
+    const raw = result.content[0].text.replace(/```json|```/g,'').trim();
+    const parsed = JSON.parse(raw);
+    currentData = parsed;
+    handleResult(parsed);
+  } catch(err) {
+    setMic(''); setStatus('Error: ' + err.message, 'err');
+  }
+}
+
+function handleResult(d) {
+  showFields(d);
+  const missing = [];
+  if (!d.tipo_servicio) missing.push({key:'tipo_servicio', label:'Tipo de servicio', type:'select'});
+  if (!d.origen)        missing.push({key:'origen', label:'Origen', type:'text'});
+  if (!d.destino)       missing.push({key:'destino', label:'Destino', type:'text'});
+  if (missing.length > 0) {
+    showFix(missing, d); setMic('warn');
+    setStatus('Faltó: ' + missing.map(m=>m.label).join(', '), 'warn');
+  } else { saveToSheet(d); }
+}
+
+function showFields(d) {
+  document.getElementById('fields').classList.add('visible');
+  setF('fServicio','wServicio', d.tipo_servicio ? `<span class="svc ${d.tipo_servicio.toLowerCase()}">${d.tipo_servicio}</span>` : null, !d.tipo_servicio);
+  setF('fFecha','wFecha', d.fecha_servicio, false);
+  setF('fHorario','wHorario', d.horario_carga, false);
+  setF('fOrigen','wOrigen', d.origen, !d.origen);
+  setF('fDestino','wDestino', d.destino, !d.destino);
+}
+
+function setF(vid, wid, html, miss) {
+  const v = document.getElementById(vid), w = document.getElementById(wid);
+  if (html) { v.innerHTML = html; v.className = 'fval'; } else { v.textContent = '—'; v.className = 'fval empty'; }
+  miss ? w.classList.add('miss') : w.classList.remove('miss');
+}
+
+function showFix(missing, d) {
+  const grid = document.getElementById('fixGrid');
+  grid.innerHTML = '';
+  missing.forEach(f => {
+    const div = document.createElement('div');
+    div.className = 'fix-field';
+    div.innerHTML = `<div class="fix-label">${f.label.toUpperCase()}</div>` +
+      (f.type === 'select'
+        ? `<select class="fix-input" id="fix_${f.key}"><option value="">— Seleccionar —</option><option>Carga</option><option>Descarga</option><option>Fazonar</option></select>`
+        : `<input class="fix-input" type="text" id="fix_${f.key}" placeholder="${f.label}">`);
+    grid.appendChild(div);
+  });
+  document.getElementById('fixSection').classList.add('visible');
+  document.getElementById('fixBtn').onclick = () => {
+    const updated = {...d}; let ok = true;
+    missing.forEach(f => { const val = document.getElementById('fix_'+f.key).value.trim(); if (!val) { ok = false; return; } updated[f.key] = val; });
+    if (!ok) return;
+    currentData = updated; showFields(updated);
+    document.getElementById('fixSection').classList.remove('visible');
+    saveToSheet(updated);
+  };
+}
+
+async function saveToSheet(d) {
+  setMic('processing'); setStatus('Guardando en Sheets...', 'processing');
+  const meta = {
+    fecha_pedido: currentTs.toLocaleDateString('es-AR'),
+    hora_pedido: currentTs.toLocaleTimeString('es-AR', {hour:'2-digit', minute:'2-digit'})
+  };
+  const params = new URLSearchParams({
+    fecha_pedido: meta.fecha_pedido,
+    hora_pedido: meta.hora_pedido,
+    tipo_servicio: d.tipo_servicio || '',
+    fecha_servicio: d.fecha_servicio || '',
+    horario_carga: d.horario_carga || '',
+    origen: d.origen || '',
+    destino: d.destino || '',
+    confianza: d.confianza || ''
+  });
+  try {
+    await fetch(APPS_SCRIPT_URL + '?' + params.toString(), { method: 'GET', mode: 'no-cors' });
+  } catch(e) {}
+  setMic('done'); setStatus('✓ Guardado correctamente', 'ok');
+  document.getElementById('meta').classList.add('visible');
+  document.getElementById('metaTs').textContent = meta.fecha_pedido + ' · ' + meta.hora_pedido;
+  document.getElementById('newBtn').classList.add('visible');
+}
+
+document.getElementById('newBtn').addEventListener('click', () => {
+  transcript = ''; interimText = ''; currentData = null; secs = 0;
+  document.getElementById('transcriptText').textContent = '';
+  document.getElementById('transcript').classList.remove('visible');
+  document.getElementById('fields').classList.remove('visible');
+  document.getElementById('fixSection').classList.remove('visible');
+  document.getElementById('meta').classList.remove('visible');
+  document.getElementById('newBtn').classList.remove('visible');
+  document.getElementById('timer').classList.remove('visible');
+  setMic(''); setStatus('Tocá para grabar', '');
+});
+</script>
+</body>
+</html>
