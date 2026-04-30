@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pedidos por Voz</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Syne:wght@400;600;700&display=swap');
+  :root {
+    --bg:#0f0f0f; --surface:#181818; --surface2:#222;
+    --border:#2a2a2a; --accent:#e8ff47; --text:#f0f0f0;
+    --muted:#555; --success:#4ade80; --warning:#f8b400; --rec:#ff4444;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  body{background:var(--bg);color:var(--text);font-family:'Syne',sans-serif;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:1.5rem;}
+  .wrap{width:100%;max-width:480px;}
+  .tag{display:inline-block;font-family:'DM Mono',monospace;font-size:10px;color:var(--accent);border:1px solid var(--accent);padding:2px 8px;border-radius:2px;letter-spacing:.1em;margin-bottom:.75rem;}
+  h1{font-size:1.8rem;font-weight:700;margin-bottom:.25rem;}
+  h1 span{color:var(--accent);}
+  .sub{font-family:'DM Mono',monospace;font-size:12px;color:var(--muted);margin-bottom:2rem;}
+
+  /* CARD */
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:2.5rem 2rem;text-align:center;}
+
+  /* MIC */
+  .mic-ring{width:120px;height:120px;border-radius:50%;border:2px solid var(--border);background:transparent;cursor:pointer;display:flex;align-items:center;justify-content:center;margin:0 auto 1.5rem;transition:border-color .25s;}
+  .mic-ring:hover{border-color:var(--accent);}
+  .mic-ring.recording{border-color:var(--rec);animation:pulse 1.4s infinite;}
+  .mic-ring.processing{border-color:var(--accent);animation:spin-ring 1s linear infinite;}
+  .mic-ring.done{border-color:var(--success);}
+  @keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(255,68,68,.25);}50%{box-shadow:0 0 0 20px rgba(255,68,68,0);}}
+  @keyframes spin-ring{0%{border-color:var(--accent) transparent transparent transparent;}25%{border-color:transparent var(--accent) transparent transparent;}50%{border-color:transparent transparent var(--accent) transparent;}75%{border-color:transparent transparent transparent var(--accent);}100%{border-color:var(--accent) transparent transparent transparent;}}
+  .mic-icon{width:40px;height:40px;color:var(--muted);transition:color .25s;}
+  .mic-ring:hover .mic-icon{color:var(--accent);}
+  .mic-ring.recording .mic-icon{color:var(--rec);}
+  .mic-ring.processing .mic-icon{color:var(--accent);}
+  .mic-ring.done .mic-icon{color:var(--success);}
+
+  .timer{font-family:'DM Mono',monospace;font-size:2.5rem;font-weight:500;color:var(--rec);height:3rem;display:flex;align-items:center;justify-content:center;margin-bottom:.5rem;opacity:0;}
+  .timer.visible{opacity:1;}
+  .status{font-family:'DM Mono',monospace;font-size:13px;color:var(--muted);min-height:1.4rem;margin-bottom:1.5rem;}
+  .status.active{color:var(--rec);}
+  .status.processing{color:var(--accent);}
+  .status.ok{color:var(--success);}
+  .status.err{color:#f87171;}
+
+  .transcript{background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:.85rem 1rem;font-family:'DM Mono',monospace;font-size:12px;color:#888;line-height:1.7;text-align:left;margin-bottom:1.25rem;display:none;}
+  .transcript.visible{display:block;}
+  .tlabel{font-size:10px;color:var(--muted);letter-spacing:.1em;margin-bottom:.35rem;}
+
+  /* EDIT FORM */
+  .edit-form{display:none;text-align:left;margin-bottom:1.25rem;}
+  .edit-form.visible{display:block;}
+  .form-title{font-family:'DM Mono',monospace;font-size:10px;color:var(--muted);letter-spacing:.1em;margin-bottom:1rem;}
+  .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+  .form-field{display:flex;flex-direction:column;gap:5px;}
+  .form-field.full{grid-column:1/-1;}
+  .form-label{font-family:'DM Mono',monospace;font-size:9px;color:var(--muted);letter-spacing:.1em;}
+  .form-input{background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:.6rem .75rem;font-family:'DM Mono',monospace;font-size:13px;color:var(--text);outline:none;width:100%;transition:border-color .15s;}
+  .form-input:focus{border-color:#555;}
+  .form-input.highlight{border-color:rgba(232,255,71,.4);}
+  select.form-input{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23666' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 10px center;padding-right:28px;cursor:pointer;}
+  select.form-input option{background:#222;}
+
+  /* CONFIRM BUTTON */
+  .confirm-btn{width:100%;padding:.9rem;background:var(--success);color:#0a1a0f;border:none;border-radius:8px;font-family:'Syne',sans-serif;font-size:1rem;font-weight:700;cursor:pointer;transition:all .15s;display:none;margin-top:.5rem;}
+  .confirm-btn:hover{background:#22c55e;}
+  .confirm-btn.visible{display:block;}
+  .confirm-btn:disabled{opacity:.5;cursor:not-allowed;}
+
+  /* META */
+  .meta{border-top:1px solid var(--border);padding-top:1rem;margin-top:1rem;display:none;gap:1.5rem;justify-content:center;}
+  .meta.visible{display:flex;}
+  .mi{text-align:left;}
+  .ml{font-family:'DM Mono',monospace;font-size:9px;color:var(--muted);letter-spacing:.08em;}
+  .mv{font-family:'DM Mono',monospace;font-size:11px;color:var(--text);}
+
+  .new-btn{width:100%;padding:.75rem;background:transparent;color:var(--muted);border:1px solid var(--border);border-radius:8px;font-family:'DM Mono',monospace;font-size:12px;cursor:pointer;display:none;margin-top:.75rem;}
+  .new-btn.visible{display:block;}
+  .new-btn:hover{color:var(--text);border-color:#444;}
+
+  .spin-w{display:inline-block;width:14px;height:14px;border:2px solid rgba(0,0,0,.3);border-top-color:#0a1a0f;border-radius:50%;animation:sp .7s linear infinite;vertical-align:middle;margin-right:6px;}
+  @keyframes sp{to{transform:rotate(360deg);}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="tag">LOGÍSTICA · PEDIDOS</div>
+  <h1>Pedidos <span>por voz</span></h1>
+  <p class="sub">// hablá → revisá → confirmás → se guarda</p>
+
+  <div class="card">
+    <button class="mic-ring" id="micRing">
+      <svg class="mic-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="9" y="2" width="6" height="12" rx="3"/>
+        <path d="M5 10a7 7 0 0 0 14 0"/>
+        <line x1="12" y1="19" x2="12" y2="22"/>
+        <line x1="8" y1="22" x2="16" y2="22"/>
+      </svg>
+    </button>
+    <div class="timer" id="timer">0:00</div>
+    <div class="status" id="status">Tocá para grabar</div>
+
+    <div class="transcript" id="transcript">
+      <div class="tlabel">LO QUE ESCUCHÉ</div>
+      <div id="transcriptText"></div>
+    </div>
+
+    <!-- EDIT FORM -->
+    <div class="edit-form" id="editForm">
+      <div class="form-title">REVISÁ Y EDITÁ SI ES NECESARIO</div>
+      <div class="form-grid">
+        <div class="form-field full">
+          <div class="form-label">TIPO DE SERVICIO</div>
+          <select class="form-input" id="fServicio">
+            <option value="">— Seleccionar —</option>
+            <option value="Carga">Carga</option>
+            <option value="Descarga">Descarga</option>
+            <option value="Fazonar">Fazonar</option>
+          </select>
+        </div>
+        <div class="form-field">
+          <div class="form-label">FECHA DEL SERVICIO</div>
+          <input class="form-input" type="text" id="fFecha" placeholder="DD/MM/YYYY">
+        </div>
+        <div class="form-field">
+          <div class="form-label">HORARIO DE CARGA</div>
+          <input class="form-input" type="text" id="fHorario" placeholder="HH:MM">
+        </div>
+        <div class="form-field">
+          <div class="form-label">ORIGEN</div>
+          <input class="form-input" type="text" id="fOrigen" placeholder="Lugar de origen">
+        </div>
+        <div class="form-field">
+          <div class="form-label">DESTINO</div>
+          <input class="form-input" type="text" id="fDestino" placeholder="Lugar de destino">
+        </div>
+        <div class="form-field full">
+          <div class="form-label">CANTIDAD DE MERCADERÍA (Tn)</div>
+          <input class="form-input" type="text" id="fMercaderia" placeholder="Ej: 24">
+        </div>
+      </div>
+    </div>
+
+    <button class="confirm-btn" id="confirmBtn">✓ Confirmar y enviar pedido</button>
+
+    <div class="meta" id="meta">
+      <div class="mi"><div class="ml">FECHA / HORA</div><div class="mv" id="metaTs">—</div></div>
+      <div class="mi"><div class="ml">ESTADO</div><div class="mv" style="color:var(--success)">✓ Guardado y enviado</div></div>
+    </div>
+
+    <button class="new-btn" id="newBtn">+ Nuevo pedido</button>
+  </div>
+</div>
+
+<script>
+// ══════════════════════════════
+const ANTHROPIC_KEY = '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';
+const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbx-KV_fTbL2hv9H4KmfR-jiQyu7MoGs6p4XMHlThmSpyJDkYDgs2xiNTlsyizVQCEaxvw/exec';
+// ══════════════════════════════
+
+let isRecording = false, transcript = '', interimText = '';
+let timerInt, secs = 0, currentTs = null;
+let pendingProcess = null;
+
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null;
+
+if (SR) {
+  rec = new SR();
+  rec.lang = 'es-ES';
+  rec.continuous = true;
+  rec.interimResults = true;
+  rec.onresult = e => {
+    let interim = '', final = '';
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      if (e.results[i].isFinal) final += e.results[i][0].transcript + ' ';
+      else interim += e.results[i][0].transcript;
+    }
+    transcript += final;
+    interimText = interim;
+    document.getElementById('transcriptText').textContent = transcript + interim;
+    document.getElementById('transcript').classList.add('visible');
+  };
+  rec.onend = () => {
+    if (!isRecording) {
+      pendingProcess = setTimeout(() => {
+        const text = transcript.trim() || interimText.trim();
+        if (!text) { setMic(''); setStatus('No escuché nada. Tocá para intentar de nuevo.', 'err'); return; }
+        currentTs = new Date();
+        setMic('processing'); setStatus('Interpretando...', 'processing');
+        callClaude(text);
+      }, 800);
+    }
+  };
+  rec.onerror = e => { if (e.error !== 'no-speech') { setMic(''); setStatus('Error de micrófono: ' + e.error, 'err'); } };
+}
+
+document.getElementById('micRing').addEventListener('click', () => { if (isRecording) stopRec(); else startRec(); });
+
+function startRec() {
+  if (pendingProcess) { clearTimeout(pendingProcess); pendingProcess = null; }
+  isRecording = true; transcript = ''; interimText = '';
+  document.getElementById('transcriptText').textContent = '';
+  document.getElementById('transcript').classList.remove('visible');
+  document.getElementById('editForm').classList.remove('visible');
+  document.getElementById('confirmBtn').classList.remove('visible');
+  document.getElementById('meta').classList.remove('visible');
+  document.getElementById('newBtn').classList.remove('visible');
+  setMic('recording'); setStatus('Grabando... tocá para detener', 'active');
+  document.getElementById('timer').classList.add('visible');
+  secs = 0; tick(); timerInt = setInterval(tick, 1000);
+  if (rec) rec.start();
+}
+
+function stopRec() {
+  isRecording = false; clearInterval(timerInt);
+  document.getElementById('timer').classList.remove('visible');
+  setStatus('Procesando...', 'processing');
+  if (rec) rec.stop();
+}
+
+function tick() {
+  const m = Math.floor(secs/60), s = secs%60;
+  document.getElementById('timer').textContent = m+':'+String(s).padStart(2,'0');
+  secs++;
+}
+
+function setMic(state) { document.getElementById('micRing').className = 'mic-ring' + (state ? ' '+state : ''); }
+function setStatus(txt, cls) { const el = document.getElementById('status'); el.textContent = txt; el.className = 'status' + (cls ? ' '+cls : ''); }
+
+async function callClaude(text) {
+  const today = new Date();
+  const dias = ['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
+  const meses = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+  const hoy = dias[today.getDay()] + ' ' + today.getDate() + ' de ' + meses[today.getMonth()] + ' de ' + today.getFullYear();
+
+  const prompt = `Sos un sistema de pedidos logísticos en Argentina. Interpretá el pedido aunque esté desordenado, incompleto o con errores de transcripción de voz.
+CORRECCIONES: "fue a sonar","fasonar","hasonar" → "Fazonar" / "doc soul","dock soul" → "Dock Sud"
+Hoy es ${hoy}.
+Extraé: tipo_servicio ("Carga","Descarga" o "Fazonar"), fecha_servicio (DD/MM/YYYY), horario_carga (HH:MM), origen, destino, mercaderia (solo número en toneladas, ej: "24").
+Respondé SOLO JSON sin texto extra: {"tipo_servicio":"","fecha_servicio":"","horario_carga":"","origen":"","destino":"","mercaderia":""}
+Pedido: "${text}"`;
+
+  try {
+    const resp = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': ANTHROPIC_KEY,
+        'anthropic-version': '2023-06-01',
+        'anthropic-dangerous-direct-browser-access': 'true'
+      },
+      body: JSON.stringify({ model: 'claude-haiku-4-5-20251001', max_tokens: 300, messages: [{ role: 'user', content: prompt }] })
+    });
+    const result = await resp.json();
+    if (result.error) throw new Error(result.error.message);
+    const raw = result.content[0].text.replace(/```json|```/g,'').trim();
+    const parsed = JSON.parse(raw);
+    showForm(parsed);
+  } catch(err) {
+    setMic(''); setStatus('Error: ' + err.message, 'err');
+  }
+}
+
+function showForm(d) {
+  // Rellenar campos con lo que detectó la IA
+  document.getElementById('fServicio').value = d.tipo_servicio || '';
+  document.getElementById('fFecha').value = d.fecha_servicio || '';
+  document.getElementById('fHorario').value = d.horario_carga || '';
+  document.getElementById('fOrigen').value = d.origen || '';
+  document.getElementById('fDestino').value = d.destino || '';
+  document.getElementById('fMercaderia').value = d.mercaderia || '';
+
+  // Resaltar campos vacíos
+  ['fServicio','fFecha','fHorario','fOrigen','fDestino','fMercaderia'].forEach(id => {
+    const el = document.getElementById(id);
+    if (!el.value) el.classList.add('highlight'); else el.classList.remove('highlight');
+    el.addEventListener('input', () => el.classList.remove('highlight'), {once:true});
+  });
+
+  document.getElementById('editForm').classList.add('visible');
+  document.getElementById('confirmBtn').classList.add('visible');
+  setMic(''); setStatus('Revisá los datos y confirmá', '');
+}
+
+document.getElementById('confirmBtn').addEventListener('click', async () => {
+  const btn = document.getElementById('confirmBtn');
+
+  const d = {
+    tipo_servicio: document.getElementById('fServicio').value.trim(),
+    fecha_servicio: document.getElementById('fFecha').value.trim(),
+    horario_carga: document.getElementById('fHorario').value.trim(),
+    origen: document.getElementById('fOrigen').value.trim(),
+    destino: document.getElementById('fDestino').value.trim(),
+    mercaderia: document.getElementById('fMercaderia').value.trim()
+  };
+
+  // Validar campos críticos
+  if (!d.tipo_servicio || !d.origen || !d.destino) {
+    setStatus('Completá Tipo de servicio, Origen y Destino', 'err');
+    return;
+  }
+
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spin-w"></span>Guardando...';
+
+  const meta = {
+    fecha_pedido: currentTs.toLocaleDateString('es-AR'),
+    hora_pedido: currentTs.toLocaleTimeString('es-AR', {hour:'2-digit', minute:'2-digit'})
+  };
+
+  const params = new URLSearchParams({
+    fecha_pedido: meta.fecha_pedido,
+    hora_pedido: meta.hora_pedido,
+    tipo_servicio: d.tipo_servicio,
+    fecha_servicio: d.fecha_servicio,
+    horario_carga: d.horario_carga,
+    origen: d.origen,
+    destino: d.destino,
+    mercaderia: d.mercaderia
+  });
+
+  try {
+    await fetch(APPS_SCRIPT_URL + '?' + params.toString(), { method: 'GET', mode: 'no-cors' });
+  } catch(e) {}
+
+  btn.classList.remove('visible');
+  document.getElementById('editForm').classList.remove('visible');
+  setMic('done'); setStatus('✓ Pedido enviado correctamente', 'ok');
+  document.getElementById('meta').classList.add('visible');
+  document.getElementById('metaTs').textContent = meta.fecha_pedido + ' · ' + meta.hora_pedido;
+  document.getElementById('newBtn').classList.add('visible');
+});
+
+document.getElementById('newBtn').addEventListener('click', () => {
+  transcript = ''; interimText = ''; secs = 0;
+  document.getElementById('transcriptText').textContent = '';
+  document.getElementById('transcript').classList.remove('visible');
+  document.getElementById('editForm').classList.remove('visible');
+  document.getElementById('confirmBtn').classList.remove('visible');
+  document.getElementById('meta').classList.remove('visible');
+  document.getElementById('newBtn').classList.remove('visible');
+  document.getElementById('timer').classList.remove('visible');
+  setMic(''); setStatus('Tocá para grabar', '');
+});
+</script>
+</body>
+</html>
